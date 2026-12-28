@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build the targeted resume and review pack from application-profile.json.
 
-Requires Python 3.10+ and python-docx. PDF output additionally requires
-LibreOffice (soffice/libreoffice). No network requests or external services.
+Requires Python 3.10+ and python-docx. PDF output additionally requires Typst.
+No network requests or external services.
 The original resume.json and Typst templates are never modified.
 """
 from __future__ import annotations
@@ -13,7 +13,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,19 +45,31 @@ def heading(data: dict) -> str:
     return f"{data['target']['title']} | {data['target']['focus']}"
 
 
-def resume_markdown(data: dict) -> str:
-    lines = [f"# {data['name']}", "", heading(data), "", *data["contact_lines"], "", "## Summary", "", data["summary"], "", "## Skills", ""]
-    lines += [f"**{s['label']}:** {s['text']}" for s in data["skills"]]
-    for earlier, title in [(False, "Experience"), (True, "Earlier Experience")]:
-        lines += ["", f"## {title}", ""]
-        for job in data["experience"]:
-            if job["earlier"] != earlier or not selected(job):
-                continue
-            lines += [f"### {job['title']} | {job['company']}", job["period"], ""]
-            lines += [f"- {b['text']}" for b in selected(job)]
-            lines.append("")
+def application_jobs(data: dict) -> list[dict]:
+    return sorted(
+        (job for job in data["experience"] if selected(job)),
+        key=lambda job: job["earlier"],
+    )
+
+
+def resume_text(data: dict, *, markdown: bool = False) -> str:
+    h1, h2, h3 = ("# ", "## ", "### ") if markdown else ("", "", "")
+    lines = [h1 + data["name"], "", heading(data), ""]
+    for contact in data["contact_lines"]:
+        lines += [contact, ""]
+    lines += [h2 + "SUMMARY", "", data["summary"], "", h2 + "SKILLS", ""]
+    lines += [f"- {s['label']}: {s['text']}" if markdown else f"{s['label']}: {s['text']}" for s in data["skills"]]
+    lines += ["", h2 + "EXPERIENCE", ""]
+    earlier_started = False
+    for job in application_jobs(data):
+        if job["earlier"] and not earlier_started:
+            lines += [h2 + "EARLIER EXPERIENCE", ""]
+            earlier_started = True
+        lines += [f"{h3}{job['company']} | {job['title']}", "", job["period"], ""]
+        lines += [f"- {b['text']}" for b in selected(job)]
+        lines.append("")
     edu = data["education"]
-    lines += ["## Education", "", f"{edu['institution']} | {edu['period']}", "; ".join(edu["degrees"]), ""]
+    lines += [h2 + "EDUCATION", "", f"{edu['institution']} | {edu['period']}", "", "; ".join(edu["degrees"]), ""]
     return "\n".join(lines)
 
 
@@ -138,17 +149,11 @@ def build_docx(data: dict, path: Path) -> None:
         p.add_run(skill["text"])
     doc.add_heading("EXPERIENCE", level=1)
     earlier_started = False
-    for job in data["experience"]:
-        if not selected(job):
-            continue
-        if job["company"] == "Amazon Web Services":
-            doc.add_page_break()
-            p = doc.add_heading("EXPERIENCE (CONTINUED)", level=1)
-            p.paragraph_format.space_before = Pt(0)
+    for job in application_jobs(data):
         if job["earlier"] and not earlier_started:
             doc.add_heading("EARLIER EXPERIENCE", level=1)
             earlier_started = True
-        doc.add_heading(f"{job['title']} | {job['company']}", level=2)
+        doc.add_heading(f"{job['company']} | {job['title']}", level=2)
         p = doc.add_paragraph(job["period"])
         p.paragraph_format.space_after = Pt(3)
         p.paragraph_format.keep_with_next = True
@@ -173,53 +178,40 @@ def build_docx(data: dict, path: Path) -> None:
     p.paragraph_format.keep_with_next = True
     doc.add_paragraph("; ".join(edu["degrees"]))
     doc.core_properties.author = data["name"]
-    doc.core_properties.title = "Ari Lerner - Platform Infrastructure and AI Security"
+    doc.core_properties.title = f"{data['name']} - {heading(data)}"
     doc.core_properties.subject = "Application resume; target role is provisional"
     doc.save(path)
 
 
-def convert_pdf(docx: Path, out_dir: Path) -> Path:
-    executable = shutil.which("soffice") or shutil.which("libreoffice")
-    mac = Path("/Applications/LibreOffice.app/Contents/MacOS/soffice")
-    if executable is None and mac.is_file():
-        executable = str(mac)
+def build_pdf(data: dict, path: Path) -> None:
+    executable = shutil.which("typst")
     if executable is None:
-        raise RuntimeError("PDF export requires LibreOffice. The DOCX and text files have still been created.")
-    # Fresh profile and output directory avoid locking and stale-output success.
-    with tempfile.TemporaryDirectory(prefix="resume-pdf-") as temp:
-        temp_root = Path(temp)
-        pdf_dir = temp_root / "pdf"
-        pdf_dir.mkdir()
-        command = [executable, f"-env:UserInstallation={(temp_root/'profile').as_uri()}", "--headless", "--convert-to", "pdf", "--outdir", str(pdf_dir), str(docx.resolve())]
-        result = subprocess.run(command, capture_output=True, text=True, timeout=90)
-        produced = pdf_dir / (docx.stem + ".pdf")
-        if result.returncode != 0 or not produced.is_file() or produced.stat().st_size == 0:
-            raise RuntimeError(f"LibreOffice export failed: {result.stdout}\n{result.stderr}")
-        destination = out_dir / produced.name
-        shutil.copy2(produced, destination)
-        return destination
+        raise RuntimeError("PDF export requires Typst. The DOCX and text files have still been created.")
+    subprocess.run(
+        [executable, "compile", "--pdf-standard", "ua-1", "--input",
+         f"profile={json.dumps(data)}", str(ROOT / "resume-application.typ"), str(path)],
+        check=True, timeout=90,
+    )
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", type=Path, default=ROOT / "application-profile.json")
     parser.add_argument("--out-dir", type=Path, default=ROOT / "build" / "application")
-    parser.add_argument("--pdf", action="store_true", help="Also export PDF using LibreOffice")
+    parser.add_argument("--pdf", action="store_true", help="Also export a tagged PDF using Typst")
     args = parser.parse_args()
     try:
         data = load_profile(args.profile)
         out = args.out_dir.resolve()
         out.mkdir(parents=True, exist_ok=True)
-        md = resume_markdown(data)
-        (out / "ari-lerner-resume-application.md").write_text(md, encoding="utf-8")
-        plain = re.sub(r"(?m)^#{1,3} ", "", md).replace("**", "")
-        (out / "ari-lerner-resume-application.txt").write_text(plain, encoding="utf-8")
+        (out / "ari-lerner-resume-application.md").write_text(resume_text(data, markdown=True), encoding="utf-8")
+        (out / "ari-lerner-resume-application.txt").write_text(resume_text(data), encoding="utf-8")
         (out / "cover-letter-120-words.txt").write_text(cover_letter(data), encoding="utf-8")
         (out / "complete-bullet-rewrite.md").write_text(bullet_bank(data), encoding="utf-8")
         docx = out / "ari-lerner-resume-application.docx"
         build_docx(data, docx)
         if args.pdf:
-            convert_pdf(docx, out)
+            build_pdf(data, docx.with_suffix(".pdf"))
         print(f"Created application files in {out}")
         print(f"Rewritten bullets: {sum(len(j['highlights']) for j in data['experience'])}; selected: {sum(len(selected(j)) for j in data['experience'])}; cover letter: 120 words")
         return 0

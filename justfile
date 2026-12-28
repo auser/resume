@@ -61,10 +61,10 @@ clean:
 build-application:
 	python3 scripts/build_application.py
 
-# Also export application PDF (requires LibreOffice).
+# Also export a tagged application PDF using Typst.
 build-application-pdf:
 	python3 scripts/build_application.py --pdf
 
-# Validate the generated application pack (requires LibreOffice and Poppler).
+# Validate the generated application pack (requires Typst and Poppler).
 check-application: build-application-pdf
 	python3 scripts/check_application.py --pdf

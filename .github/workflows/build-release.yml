@@ -1,6 +1,8 @@
 name: Build and Release Resume
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
 
@@ -22,13 +24,28 @@ jobs:
           typst compile resume.typ build/ari-lerner-resume.pdf
           typst compile resume-ats.typ build/ari-lerner-resume-ats.pdf
 
+      - name: Set up Python for application checks
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build and validate application resume
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils fonts-liberation
+          python -m pip install -r requirements-application.txt
+          python scripts/build_application.py --pdf
+          python scripts/check_application.py --pdf
+
       - name: Generate release tag
+        if: github.event_name == 'push'
         id: tag
         env:
           SHA: ${{ github.sha }}
         run: echo "tag=build-$(date -u +'%Y%m%d-%H%M%S')-${SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: Create Release
+        if: github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         env:
           COMMIT_SHA: ${{ github.sha }}

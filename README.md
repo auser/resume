@@ -3,9 +3,9 @@
 Two deliberately separate versions are maintained:
 
 - **Founder / portfolio resume:** the original `resume.json`, modular Typst templates, and designed two-column layout.
-- **Application resume:** `application-profile.json`, a focused two-page, single-column PDF/DOCX with outcome-led bullets and a 120-word cover letter.
+- **Application resume:** `application-profile.json`, a focused single-column résumé with a two-page Typst PDF, a DOCX alternative, outcome-led bullets, and a 120-word cover letter.
 
-The application currently assumes **Principal Software Engineer — Platform Infrastructure & AI Security**. No job posting was supplied; the title is positioning, not a changed historical job title. Edit `target`, `summary`, selection flags, and letter only after confirming the actual role. `application-review.md` explains the full review and remaining evidence checks.
+The application uses the headline **Technologist | Machine Learning, AI & Cybersecurity**. It describes Ari's areas of work, not a historical job title. Confirm the actual role before tailoring `target`, `summary`, selection flags, and letter to a specific posting. `application-review.md` explains the review and remaining evidence checks.
 
 ## Founder version
 
@@ -41,7 +41,17 @@ Configuration paths are resolved within the Typst project root. If no `config` i
 
 ## Application version
 
-Python 3.10+ and python-docx are required. PDF export additionally requires LibreOffice. The PDF validation command uses Poppler (`pdftotext` and `pdfinfo`). The builder performs no network requests.
+Use `ari-lerner-resume-application.docx` for application portals that accept Word documents,
+or the text-based PDF when a portal requests PDF. For AI agents or direct text ingestion,
+use `ari-lerner-resume-application.md` (structured headings and lists) or
+`ari-lerner-resume-application.txt` (plain text). All four exports contain the same
+resume content in the same order. The two-column founder PDF is for presentation,
+not the preferred file for parsing.
+
+Python 3.10+ and python-docx are required for the application pack. Typst 0.14+
+builds a tagged PDF/UA-1 from `resume-application.typ`; LibreOffice is not needed.
+The PDF validation command uses Poppler (`pdftotext` and `pdfinfo`). The builder
+performs no network requests.
 
 ```bash
 python3 -m venv .venv-application
@@ -51,11 +61,14 @@ python -m pip install -r requirements-application.txt
 # DOCX, Markdown, plain text, all 45 rewrites, and the cover letter:
 just build-application
 
-# Also export the two-page PDF using LibreOffice:
+# Also export the two-page PDF using Typst:
 just build-application-pdf
 
 # Check generated structure, content, reading order, and word count:
 just check-application
+
+# Check DOCX, Markdown, and plain text without building a PDF:
+python scripts/check_application.py
 ```
 
 Equivalent commands without Just:
@@ -65,11 +78,21 @@ python scripts/build_application.py --pdf
 python scripts/check_application.py --pdf
 ```
 
-Output: `build/application/`. Open and visually inspect both pages after any content changes. The explicit page break is tuned to this profile; changing the target or selection can change pagination.
+To build only the default application PDF, without Python dependencies:
+
+```bash
+mkdir -p build/application
+typst compile --pdf-standard ua-1 resume-application.typ build/application/ari-lerner-resume-application.pdf
+```
+
+Output: `build/application/`. Visually inspect the PDF after changing the profile:
+the validation command requires the application PDF to fit within two pages. The
+GitHub release workflow also builds and checks the application pack before
+publishing the existing founder PDF.
 
 ## Application source and review
 
-`application-profile.json` contains all **45** rewritten experience bullets. `include: true` selects the **20** used in this version. `source_bullet` maps each rewrite to its original bullet within the same employer entry. Review notes are never printed in the submitted resume. `complete-bullet-rewrite.md` is generated for editorial review, not submission.
+`application-profile.json` contains all **45** rewritten experience bullets. `include: true` selects the bullets used in the application résumé. `source_bullet` maps each rewrite to its original bullet within the same employer entry. Review notes are never printed in the submitted resume. `complete-bullet-rewrite.md` is generated for editorial review, not submission.
 
 The profile records the source commit, the provisional target, and the fact that numerical claims are source-reported rather than independently audited. No fabricated metrics or estimated ranges have been introduced. Conditional, benchmark-specific, and unsupported-scope claims are excluded or qualified; see the review notes before reusing them.
 
