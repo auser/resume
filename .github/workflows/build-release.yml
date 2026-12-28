@@ -18,12 +18,6 @@ jobs:
       - name: Install Typst
         uses: typst-community/setup-typst@v4
 
-      - name: Build PDFs
-        run: |
-          mkdir -p build
-          typst compile resume.typ build/ari-lerner-resume.pdf
-          typst compile resume-ats.typ build/ari-lerner-resume-ats.pdf
-
       - name: Set up Python for application checks
         uses: actions/setup-python@v5
         with:
@@ -55,5 +49,6 @@ jobs:
           body: |
             Auto-built from commit.
 
-            Download the PDF below.
-          files: build/ari-lerner-resume.pdf
+            Download `ari-lerner-resume-application.pdf`, the two-page, single-column résumé.
+          fail_on_unmatched_files: true
+          files: build/application/ari-lerner-resume-application.pdf

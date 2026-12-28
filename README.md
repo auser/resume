@@ -86,9 +86,11 @@ typst compile --pdf-standard ua-1 resume-application.typ build/application/ari-l
 ```
 
 Output: `build/application/`. Visually inspect the PDF after changing the profile:
-the validation command requires the application PDF to fit within two pages. The
-GitHub release workflow also builds and checks the application pack before
-publishing the existing founder PDF.
+the validation command requires the application PDF to fit within two pages.
+GitHub Actions builds and checks the application pack on pull requests and
+pushes to `main`. Releases from `main` attach only
+`ari-lerner-resume-application.pdf`. The founder templates remain available
+for local builds and are not built or published by the release workflow.
 
 ## Application source and review
 
@@ -98,4 +100,4 @@ The profile records the source commit, the provisional target, and the fact that
 
 The cover letter must contain exactly 120 whitespace-delimited words in its body. Salutations and signatures are not generated or counted. The builder rejects other lengths so editing a title cannot silently break the requested length.
 
-These checks establish document structure and text preservation, **not** a universal ATS score or an employer ranking. Nothing edits LinkedIn, submits an application, changes the original founder content, or publishes an application release automatically.
+These checks establish document structure and text preservation, **not** a universal ATS score or an employer ranking. Local builds do not publish anything or change the original founder content.
